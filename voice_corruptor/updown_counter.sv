@@ -6,11 +6,18 @@ module updown_counter #(
     input logic en,
     input logic change,
     input logic [WIDTH-1:0] max_count,
-    input logic reload,
+    input logic reload_flag,
     output logic [WIDTH-1:0] count
 );
 
     logic [WIDTH-1:0] counting;
+    logic reload;
+
+    pulse_gen reload_pulse (
+        .clk(clk),
+        .flag(reload_flag),
+        .pulse(reload)
+    );
 
     always_ff @(posedge clk or posedge rst) begin
         if(rst)
@@ -32,4 +39,6 @@ module updown_counter #(
                 counting <= counting - en;
         end
     end
+
+    assign count = counting;
 endmodule

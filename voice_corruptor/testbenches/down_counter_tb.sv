@@ -3,31 +3,29 @@
 module down_counter_tb;
     localparam int CLK_PERIOD = 2;
     localparam int EN_PERIOD  = 5;    // en high 1 cycle, low 4
-    localparam int RELOAD_EVERY = 100; // 7 enables * 5 clocks
+    localparam int RELOAD_EVERY = 50; // 7 enables * 5 clocks
     localparam logic [8:0] INIT = 9'd7;
+    localparam logic [8:0] MAX_COUNT = 9'd10;
 
     logic clk = 1'b0;
     logic rst = 1'b1;
     logic en;
-    logic reload;
-    logic reload_flag;
-    logic [8:0] init;
+    logic reload_flag1;
+    logic reload_flag2;
     logic [8:0] count;
+    logic [8:0] init, max_count;
 
     assign init = INIT;
-
-    pulse_gen pulse_gen_inst (
-        .clk (clk),
-        .flag(reload_flag),
-        .pulse(reload)
-    );
+    assign max_count = MAX_COUNT;
 
     down_counter #(.WIDTH(9)) uut (
         .clk   (clk),
         .rst   (rst),
         .en    (en),
-        .reload(reload),
+        .reload_flag1(reload_flag1),
+        .reload_flag2(reload_flag2),
         .init  (init),
+        .max_count(max_count),
         .count (count)
     );
 
@@ -59,13 +57,23 @@ module down_counter_tb;
     //   frame 1: 1-cycle pulse at tick==0
     //   frame 2: held high for 8 cycles  ← long-flag test
     //   frame 3+: 1-cycle pulse again
+    // Both flags default 0. A held-high flag2 (the old default) never
+    // releases pulse_gen, so the next 1-cycle flag2 is ignored.
+    //   frame 0: no reload (rst already loaded init)
+    //   frame 1: 1-cycle flag2 at tick 0  → reload to init
+    //   frame 2: flag1 held 8 cycles      → one pulse, reload to max
+    //   frame 3,4: 1-cycle flag1 at tick 0
+    //   frame 5+: 1-cycle flag2 at tick 0
     always_comb begin
-        reload_flag = 1'b0;
+        reload_flag1 = 1'b0;
+        reload_flag2 = 1'b0;
         if (!rst && frame != 0) begin
             if (frame == 2)
-                reload_flag = (tick <= 7);
-            else
-                reload_flag = (tick == 0);
+                reload_flag1 = (tick <= 7);
+            else if (frame == 3 || frame == 4)
+                reload_flag1 = (tick == 0);
+            else if (frame == 1 || frame >= 5)
+                reload_flag2 = (tick == 0);
         end
     end
 
@@ -73,16 +81,16 @@ module down_counter_tb;
         $dumpfile("down_counter_tb.vcd");
         $dumpvars(0, down_counter_tb);
 
-        $display("time\trst\ten\tflag\treload\tcount\tframe\ttick");
-        $display("----\t---\t--\t----\t------\t-----\t-----\t----");
+        $display("time\trst\ten\tflag1\tflag2\treload1\treload2\tcount\tframe\ttick");
+        $display("----\t---\t--\t-----\t-----\t-------\t-------\t-----\t-----\t----");
 
         rst = 1'b1;
         repeat (4) @(posedge clk);
         @(negedge clk);
         rst = 1'b0;
 
-        // frame 0 (count), frame 1 (1-tick reload), frame 2 (long flag)
-        wait (frame == 4);
+        // frame 0 count, 1 init-reload, 2 long max-reload, 3-4 max, 5+ init
+        wait (frame == 6);
         @(posedge clk);
         $display("done.");
         $finish;
@@ -90,8 +98,9 @@ module down_counter_tb;
 
     // $strobe prints AFTER nonblocking updates, so count is the new value.
     always @(posedge clk) begin
-        if (rst || en || reload || reload_flag)
-            $strobe("%0t\t%b\t%b\t%b\t%b\t%0d\t%0d\t%0d",
-                    $time, rst, en, reload_flag, reload, count, frame, tick);
+        if (rst || en || reload_flag1 || reload_flag2)
+            $strobe("%0t\t%b\t%b\t%b\t%b\t%b\t%b\t%0d\t%0d\t%0d",
+                    $time, rst, en, reload_flag1, reload_flag2,
+                    uut.reload1, uut.reload2, count, frame, tick);
     end
 endmodule
