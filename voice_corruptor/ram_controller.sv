@@ -5,24 +5,25 @@ module ram_controller (
     input logic en_loaded,
     input logic [15:0] num,
     output logic [15:0] data_in,
-    output logic signed [12:0] wraddA,
-    output logic signed [12:0] wraddB,
-    output logic signed [12:0] rdaddA,
-    output logic signed [12:0] rdaddB,
+    output logic [12:0] wraddA,
+    output logic [12:0] wraddB,
+    output logic [12:0] rdaddA,
+    output logic [12:0] rdaddB,
     output logic wren,
     output logic loaded,
-    output logic signed [12:0] GA,
-    output logic signed [12:0] GB,
-    output logic signed [12:0] a
+    output logic en_clear,
+    output logic [12:0] GA,
+    output logic [12:0] GB,
+    output logic [12:0] a
 );
 
-logic signed [12:0] wradd_clrA, wradd_runA;
-logic signed [12:0] wradd_clrB, wradd_runB;
+logic [12:0] wradd_clrA, wradd_runA;
+logic [12:0] wradd_clrB, wradd_runB;
 logic [12:0] a_int = 13'd0;
-logic en_clear;
 logic done_clearA, done_clearB;
+logic done_clear;
 logic [1:0] delay_fsm_state;
-logic signed [12:0] KA, KB, GA_int, GB_int;
+logic [12:0] KA, KB, GA_int, GB_int;
 logic loaded_int;
 
 always_ff @(posedge clk) begin
@@ -124,6 +125,7 @@ always_comb begin
         end
         2'd2: begin
             wren = en_loaded;
+            // 13-bit wrap = mod 8192. Do not use signed subtract.
             rdaddA = wraddA - KA;
             rdaddB = wraddB - KB;
             data_in = num;
